@@ -7,10 +7,11 @@ import toast from "react-hot-toast";
 import {
   Users, GripVertical, Eye, EyeOff, Trash2, Plus, Save,
   RefreshCw, X, Pencil, Upload, Link as LinkIcon, Image as ImageIcon,
-  Building2, Dumbbell, Flower2, Home, LayoutGrid, List,
+  Building2, Dumbbell, Flower2, Home, LayoutGrid, List, Images, FileText,
 } from "lucide-react";
 
-const emptyForm = { name: "", logo: "", link: "", category: "doanh-nghiep", isVisible: true, showOnHome: true };
+const emptyForm = { name: "", logo: "", link: "", description: "", gallery: [], category: "doanh-nghiep", isVisible: true, showOnHome: true };
+const MAX_GALLERY = 30;
 
 const TABS = [
   { key: "all", label: "Tất cả", icon: Users, color: "#6366f1" },
@@ -35,10 +36,13 @@ export default function PartnerLogosPage() {
   const [editTarget, setEditTarget] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [uploading, setUploading] = useState(false);
+  const [galleryUploading, setGalleryUploading] = useState(0);
+  const [galleryUrl, setGalleryUrl] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [activeTab, setActiveTab] = useState("all");
   const [viewMode, setViewMode] = useState("grid");
   const modalFileInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
 
   useEffect(() => { fetchLogos(); }, []);
 
@@ -167,6 +171,8 @@ export default function PartnerLogosPage() {
       name: item.name,
       logo: item.logo,
       link: item.link || "",
+      description: item.description || "",
+      gallery: Array.isArray(item.gallery) ? item.gallery : [],
       category: item.category || "doanh-nghiep",
       isVisible: item.isVisible !== false,
       showOnHome: item.showOnHome !== false
@@ -182,7 +188,39 @@ export default function PartnerLogosPage() {
       isVisible: isCatLimit ? false : f.isVisible
     }));
   };
-  const closeModal = () => { setShowModal(false); setEditTarget(null); setForm(emptyForm); if (modalFileInputRef.current) modalFileInputRef.current.value = ""; };
+  const closeModal = () => { setShowModal(false); setEditTarget(null); setForm(emptyForm); setGalleryUrl(""); if (modalFileInputRef.current) modalFileInputRef.current.value = ""; };
+
+  // Tải nhiều ảnh gallery: gửi từng file một để không vượt giới hạn dung lượng mỗi request
+  const handleGalleryUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (galleryInputRef.current) galleryInputRef.current.value = "";
+    if (!files.length) return;
+    const room = MAX_GALLERY - form.gallery.length;
+    if (room <= 0) { toast.error(`Gallery tối đa ${MAX_GALLERY} ảnh`); return; }
+    const batch = files.slice(0, room);
+    if (files.length > room) toast.error(`Chỉ thêm được ${room} ảnh nữa (tối đa ${MAX_GALLERY})`);
+    setGalleryUploading(batch.length);
+    let ok = 0;
+    for (const file of batch) {
+      try {
+        const fd = new FormData(); fd.append("file", file); fd.append("folder", "logo-doi-tac");
+        const { data } = await axios.post("/api/upload", fd);
+        const url = data.links?.[0];
+        if (url) { ok++; setForm(f => ({ ...f, gallery: [...f.gallery, url].slice(0, MAX_GALLERY) })); }
+      } catch { toast.error(`Tải "${file.name}" thất bại`); }
+      finally { setGalleryUploading(n => Math.max(0, n - 1)); }
+    }
+    if (ok) toast.success(`Đã tải ${ok} ảnh lên gallery`);
+  };
+  const addGalleryUrl = () => {
+    const url = galleryUrl.trim();
+    if (!/^(https?:\/\/|\/)/.test(url)) { toast.error("URL ảnh không hợp lệ"); return; }
+    if (form.gallery.length >= MAX_GALLERY) { toast.error(`Gallery tối đa ${MAX_GALLERY} ảnh`); return; }
+    if (form.gallery.includes(url)) { toast.error("Ảnh này đã có trong gallery"); return; }
+    setForm(f => ({ ...f, gallery: [...f.gallery, url] }));
+    setGalleryUrl("");
+  };
+  const removeGalleryImage = (idx) => setForm(f => ({ ...f, gallery: f.gallery.filter((_, i) => i !== idx) }));
 
   const handleLogoUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -386,6 +424,13 @@ export default function PartnerLogosPage() {
                     </span>
                   </div>
 
+                  {(item.description || item.gallery?.length > 0) && (
+                    <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1 text-[#64748b]">
+                      {item.description && <FileText className="w-2.5 h-2.5" title="Có mô tả" />}
+                      {item.gallery?.length > 0 && <span className="inline-flex items-center gap-0.5 text-[9px] font-semibold"><Images className="w-2.5 h-2.5" />{item.gallery.length}</span>}
+                    </div>
+                  )}
+
                   {/* Quick Visibility Indicators */}
                   <div className="absolute top-1.5 right-1.5 flex gap-1">
                     {item.isVisible && (
@@ -444,7 +489,15 @@ export default function PartnerLogosPage() {
                           : <ImageIcon className="w-4 h-4 text-[#cbd5e1]" />}
                       </div>
                     </div>
-                    <p className="text-sm font-semibold text-[#0f172a] truncate">{item.name}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#0f172a] truncate">{item.name}</p>
+                      {(item.description || item.gallery?.length > 0) && (
+                        <p className="text-[11px] text-[#94a3b8] flex items-center gap-2">
+                          {item.description && <span className="inline-flex items-center gap-0.5"><FileText className="w-3 h-3" />Có mô tả</span>}
+                          {item.gallery?.length > 0 && <span className="inline-flex items-center gap-0.5"><Images className="w-3 h-3" />{item.gallery.length} ảnh</span>}
+                        </p>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
                         style={{ background: catInfo.color + "18", color: catInfo.color }}>
@@ -491,12 +544,12 @@ export default function PartnerLogosPage() {
       {/* Add/Edit Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-white rounded-xl shadow-2xl">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#e2e8f0]">
+          <div className="w-full max-w-2xl bg-white rounded-xl shadow-2xl max-h-[92vh] flex flex-col">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-[#e2e8f0] shrink-0">
               <h2 className="text-base font-bold text-[#0f172a]">{editTarget ? "Chỉnh sửa Logo" : "Thêm Logo Mới"}</h2>
               <button onClick={closeModal} className="p-1.5 rounded-lg hover:bg-gray-100 text-[#64748b]"><X className="w-4 h-4" /></button>
             </div>
-            <form onSubmit={submitForm} className="px-6 py-5 space-y-4">
+            <form onSubmit={submitForm} className="px-6 py-5 space-y-4 overflow-y-auto">
               {/* Category */}
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-[#374151]">Nhóm đối tác *</label>
@@ -546,6 +599,51 @@ export default function PartnerLogosPage() {
                 <input value={form.link} onChange={e => setForm(f => ({ ...f, link: e.target.value }))} placeholder="https://... hoặc để trống"
                   className="w-full text-sm border border-[#e2e8f0] rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-[#105d97]/30 focus:border-[#105d97]" />
               </div>
+              {/* Description */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#374151] flex items-center gap-1"><FileText className="w-3 h-3" />Giới thiệu / mô tả (tùy chọn)</label>
+                <textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={4} maxLength={3000}
+                  placeholder="VD: Công ty ABC đặt 500 áo polo đồng phục cho nhân viên văn phòng, vải cá sấu cotton, in logo ngực trái..."
+                  className="w-full text-sm border border-[#e2e8f0] rounded-lg px-3 py-2 resize-y focus:outline-none focus:ring-2 focus:ring-[#105d97]/30 focus:border-[#105d97]" />
+                <p className="text-[10px] text-[#94a3b8] text-right">{form.description.length}/3000 · Xuống dòng sẽ được giữ nguyên khi hiển thị</p>
+              </div>
+              {/* Gallery */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-[#374151] flex items-center gap-1"><Images className="w-3 h-3" />Gallery áo đã đặt (tùy chọn)</label>
+                  <span className="text-[10px] text-[#94a3b8]">{form.gallery.length}/{MAX_GALLERY} ảnh</span>
+                </div>
+                <input ref={galleryInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="hidden" onChange={handleGalleryUpload} />
+                <ReactSortable list={form.gallery.map(url => ({ id: url, url }))} setList={(list) => setForm(f => ({ ...f, gallery: list.map(x => x.url) }))}
+                  animation={150} className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                  {form.gallery.map((url, idx) => (
+                    <div key={url} className="relative group aspect-square rounded-lg overflow-hidden border border-[#e2e8f0] bg-gray-50 cursor-grab active:cursor-grabbing">
+                      <img src={url} alt={`Ảnh ${idx + 1}`} className="w-full h-full object-cover" />
+                      <button type="button" onClick={() => removeGalleryImage(idx)} title="Xóa ảnh"
+                        className="absolute top-1 right-1 p-1 rounded-md bg-white/90 text-red-500 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white">
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </ReactSortable>
+                {form.gallery.length < MAX_GALLERY && (
+                  <button type="button" onClick={() => galleryInputRef.current?.click()} disabled={galleryUploading > 0}
+                    className="w-full h-16 border-2 border-dashed border-[#cbd5e1] rounded-xl flex items-center justify-center gap-2 text-[#94a3b8] hover:border-[#105d97] hover:text-[#105d97] transition-colors disabled:opacity-60">
+                    {galleryUploading > 0
+                      ? <><RefreshCw className="w-4 h-4 animate-spin" /><span className="text-xs font-medium">Đang tải... còn {galleryUploading} ảnh</span></>
+                      : <><Upload className="w-4 h-4" /><span className="text-xs font-medium">Thêm ảnh áo (chọn được nhiều ảnh)</span></>}
+                  </button>
+                )}
+                <div className="flex gap-2 items-center">
+                  <span className="text-[10px] text-[#94a3b8] shrink-0">hoặc URL:</span>
+                  <input value={galleryUrl} onChange={e => setGalleryUrl(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addGalleryUrl(); } }}
+                    placeholder="https://img.dongphucunivi.com/..."
+                    className="flex-1 text-xs border border-[#e2e8f0] rounded-lg px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#105d97]/30 focus:border-[#105d97]" />
+                  <button type="button" onClick={addGalleryUrl} className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#e2e8f0] text-[#105d97] hover:bg-blue-50">Thêm</button>
+                </div>
+                {form.gallery.length > 1 && <p className="text-[10px] text-[#94a3b8]">Kéo thả ảnh để đổi thứ tự. Ảnh đầu tiên hiển thị lớn nhất trong popup.</p>}
+              </div>
               {/* Checkboxes for isVisible and showOnHome */}
               <div className="flex gap-6 py-1">
                 <label className={`flex items-center gap-2 select-none ${isCatLimitReached && (!editTarget || editTarget.category !== form.category || editTarget.isVisible === false) ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
@@ -575,7 +673,7 @@ export default function PartnerLogosPage() {
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={closeModal} className="px-4 py-2 text-sm font-medium text-[#64748b] bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors">Hủy</button>
-                <button type="submit" disabled={saving || uploading} className="px-4 py-2 text-sm font-medium text-white bg-[#105d97] rounded-lg hover:bg-[#0d4a7a] disabled:opacity-60 transition-colors">
+                <button type="submit" disabled={saving || uploading || galleryUploading > 0} className="px-4 py-2 text-sm font-medium text-white bg-[#105d97] rounded-lg hover:bg-[#0d4a7a] disabled:opacity-60 transition-colors">
                   {saving ? "Đang lưu..." : editTarget ? "Cập nhật" : "Thêm mới"}
                 </button>
               </div>

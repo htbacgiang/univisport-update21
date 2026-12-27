@@ -30,6 +30,17 @@ const handler = async (req, res) => {
 
 export default handler;
 
+const MAX_DESCRIPTION = 3000;
+const MAX_GALLERY = 30;
+const cleanDescription = (v) => String(v || "").trim().slice(0, MAX_DESCRIPTION);
+const cleanGallery = (v) =>
+  (Array.isArray(v) ? v : [])
+    .filter((u) => typeof u === "string")
+    .map((u) => u.trim())
+    .filter((u) => /^(https?:\/\/|\/)/.test(u))
+    .filter((u, i, arr) => arr.indexOf(u) === i)
+    .slice(0, MAX_GALLERY);
+
 const DEFAULT_PARTNERS = [
   { name: "Partner 18", logo: "/khach-hang/18.png", order: 0, isVisible: true, category: "doanh-nghiep" },
   { name: "Partner 16", logo: "/khach-hang/16.jpg", order: 1, isVisible: true, category: "doanh-nghiep" },
@@ -93,7 +104,7 @@ const seedDefaults = async (req, res) => {
 
 const createLogo = async (req, res) => {
   try {
-    const { name, logo, link, category, isVisible, showOnHome } = req.body;
+    const { name, logo, link, category, isVisible, showOnHome, description, gallery } = req.body;
     if (!name || !logo) {
       return res.status(400).json({ err: "Thiếu tên hoặc logo" });
     }
@@ -125,6 +136,8 @@ const createLogo = async (req, res) => {
       name,
       logo,
       link: link || "",
+      description: cleanDescription(description),
+      gallery: cleanGallery(gallery),
       order,
       isVisible: isVis,
       showOnHome: isHome,
@@ -145,6 +158,8 @@ const updateLogo = async (req, res) => {
     for (const key of allowed) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];
     }
+    if (req.body.description !== undefined) updates.description = cleanDescription(req.body.description);
+    if (req.body.gallery !== undefined) updates.gallery = cleanGallery(req.body.gallery);
 
     const currentItem = await PartnerLogo.findById(id);
     if (!currentItem) return res.status(404).json({ err: "Không tìm thấy logo" });

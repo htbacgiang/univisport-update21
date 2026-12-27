@@ -1,5 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
+import { useRouter } from 'next/router';
+
+const PartnerDetailModal = dynamic(() => import('./PartnerDetailModal'), { ssr: false });
+const ContactForm = dynamic(() => import('../header/ContactForm'), { ssr: false });
+
+// Có thông tin để hiện popup (mô tả hoặc ảnh áo đã đặt)
+const hasDetail = (p) => Boolean((p.description || '').trim()) || (Array.isArray(p.gallery) && p.gallery.length > 0);
 
 const FALLBACK_PARTNERS = [
   { _id: '3', name: 'Partner 18', logo: '/khach-hang/18.png' },
@@ -28,6 +36,20 @@ const PartnersSection = ({ initialLogos, category }) => {
   const [partners, setPartners] = useState(
     initialLogos && initialLogos.length > 0 ? initialLogos : FALLBACK_PARTNERS
   );
+
+  const router = useRouter();
+  const [selected, setSelected] = useState(null);
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  // Giữ ContactForm đã mount sau lần mở đầu: nó chỉ mở khoá cuộn trang khi nhận isOpen=false
+  const [quoteLoaded, setQuoteLoaded] = useState(false);
+  const [quoteFor, setQuoteFor] = useState('');
+  const closeDetail = useCallback(() => setSelected(null), []);
+  const openQuote = useCallback(() => {
+    setQuoteFor(selected?.name || '');
+    setSelected(null);
+    setQuoteLoaded(true);
+    setQuoteOpen(true);
+  }, [selected]);
 
   useEffect(() => {
     // If no SSR data provided, fetch on client side
@@ -71,7 +93,17 @@ const PartnersSection = ({ initialLogos, category }) => {
               <div
                 key={partner._id || partner.id}
               >
-                {partner.link ? (
+                {hasDetail(partner) ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelected(partner)}
+                    title={`Xem giới thiệu ${partner.name}`}
+                    aria-label={`Xem giới thiệu ${partner.name}`}
+                    className="block cursor-pointer transition-transform hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#105d97] rounded"
+                  >
+                    {img}
+                  </button>
+                ) : partner.link ? (
                   <a
                     href={partner.link}
                     target="_blank"
@@ -88,6 +120,18 @@ const PartnersSection = ({ initialLogos, category }) => {
           })}
         </div>
       </div>
+
+      {selected && (
+        <PartnerDetailModal partner={selected} onClose={closeDetail} onQuote={openQuote} />
+      )}
+      {quoteLoaded && (
+        <ContactForm
+          isModal={true}
+          isOpen={quoteOpen}
+          onClose={() => setQuoteOpen(false)}
+          source={`Logo đối tác: ${quoteFor} (${router?.asPath || ''})`}
+        />
+      )}
     </section>
   );
 };

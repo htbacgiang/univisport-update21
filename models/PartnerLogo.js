@@ -5,6 +5,10 @@ const partnerLogoSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     logo: { type: String, required: true, trim: true },
     link: { type: String, default: "", trim: true },
+    // Giới thiệu ngắn về đối tác, hiện trong popup khi khách bấm vào logo
+    description: { type: String, default: "", trim: true },
+    // Ảnh áo/đồng phục đã đặt may cho đối tác
+    gallery: { type: [String], default: [] },
     order: { type: Number, default: 0 },
     isVisible: { type: Boolean, default: true },
     showOnHome: { type: Boolean, default: true },
